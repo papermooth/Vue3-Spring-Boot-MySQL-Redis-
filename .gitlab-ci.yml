@@ -1,0 +1,187 @@
+# GitLab CI/CD Pipeline 配置文件
+# Vue3 + Spring Boot + MySQL + Redis 项目的CI/CD流水线
+
+# 定义流水线的阶段
+stages:
+  - build       # 构建阶段：依赖安装、编译
+  - test        # 测试阶段：单元测试
+  - quality     # 质量检查阶段：SonarQube代码质量扫描
+  - package     # 打包阶段：Docker镜像构建
+  - deploy      # 部署阶段：镜像推送
+
+# 全局变量定义
+variables:
+  MAVEN_OPTS: "-Dmaven.repo.local=.m2/repository"
+  DOCKER_DRIVER: overlay2
+  DOCKER_TLS_CERTDIR: "/certs"
+  # Harbor仓库配置
+  HARBOR_REGISTRY: core.harbor.domain:31819
+  HARBOR_PROJECT: myproject
+  IMAGE_VERSION: 1.0.0
+
+# 缓存配置
+cache:
+  paths:
+    - .m2/repository/
+    - frontend/node_modules/
+
+# 构建阶段 - 后端构建
+backend_build:
+  stage: build
+  image: maven:3.8.6-openjdk-11
+  script:
+    - echo "开始构建后端应用..."
+    - mvn clean package -DskipTests
+  artifacts:
+    paths:
+      - target/*.jar
+    expire_in: 1 week
+
+# 构建阶段 - 前端构建
+frontend_build:
+  stage: build
+  image: node:16-alpine
+  script:
+    - echo "开始构建前端应用..."
+    - cd frontend
+    - npm ci
+    - npm run build
+  artifacts:
+    paths:
+      - frontend/dist/
+    expire_in: 1 week
+
+# 测试阶段 - 后端单元测试
+backend_test:
+  stage: test
+  image: maven:3.8.6-openjdk-11
+  needs:
+    - backend_build
+  script:
+    - echo "执行后端单元测试..."
+    - mvn test
+  artifacts:
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
+    paths:
+      - target/site/jacoco/
+    expire_in: 1 week
+
+# 测试阶段 - 前端单元测试
+frontend_test:
+  stage: test
+  image: node:16-alpine
+  needs:
+    - frontend_build
+  script:
+    - echo "执行前端单元测试..."
+    - cd frontend
+    - npm run test:coverage
+  artifacts:
+    reports:
+      junit: frontend/test-results/jest/*.xml
+    paths:
+      - frontend/coverage/
+    expire_in: 1 week
+
+# 质量检查阶段 - SonarQube扫描
+sonarqube_scan:
+  stage: quality
+  image: maven:3.8.6-openjdk-11
+  needs:
+    - backend_test
+    - frontend_build
+  script:
+    - echo "执行SonarQube代码质量扫描..."
+    - mvn sonar:sonar \
+        -Dsonar.projectKey=vue3-springboot \
+        -Dsonar.projectName='Vue3 Spring Boot Project' \
+        -Dsonar.host.url=${SONAR_HOST_URL} \
+        -Dsonar.login=${SONAR_TOKEN} \
+        -Dsonar.java.binaries=target/classes \
+        -Dsonar.sources=src \
+        -Dsonar.tests=src/test \
+        -Dsonar.javascript.lcov.reportPaths=frontend/coverage/lcov.info
+  rules:
+    - if: $CI_COMMIT_BRANCH == 'main' || $CI_COMMIT_BRANCH == 'master' || $CI_PIPELINE_SOURCE == 'merge_request_event'
+
+# 打包阶段 - 构建后端Docker镜像
+docker_build_backend:
+  stage: package
+  image: docker:20.10.16
+  services:
+    - docker:20.10.16-dind
+  needs:
+    - backend_build
+    - sonarqube_scan
+  script:
+    - echo "构建后端Docker镜像..."
+    - docker build -t ${HARBOR_REGISTRY}/${HARBOR_PROJECT}/vue3-springboot-backend:${IMAGE_VERSION} -f docker/Dockerfile-backend .
+    - docker tag ${HARBOR_REGISTRY}/${HARBOR_PROJECT}/vue3-springboot-backend:${IMAGE_VERSION} ${HARBOR_REGISTRY}/${HARBOR_PROJECT}/vue3-springboot-backend:latest
+  artifacts:
+    paths:
+      - docker-compose.yml
+
+# 打包阶段 - 构建前端Docker镜像
+docker_build_frontend:
+  stage: package
+  image: docker:20.10.16
+  services:
+    - docker:20.10.16-dind
+  needs:
+    - frontend_build
+    - sonarqube_scan
+  script:
+    - echo "构建前端Docker镜像..."
+    - docker build -t ${HARBOR_REGISTRY}/${HARBOR_PROJECT}/vue3-springboot-frontend:${IMAGE_VERSION} -f docker/Dockerfile-frontend frontend/
+    - docker tag ${HARBOR_REGISTRY}/${HARBOR_PROJECT}/vue3-springboot-frontend:${IMAGE_VERSION} ${HARBOR_REGISTRY}/${HARBOR_PROJECT}/vue3-springboot-frontend:latest
+
+# 部署阶段 - 推送镜像到Harbor
+push_images:
+  stage: deploy
+  image: docker:20.10.16
+  services:
+    - docker:20.10.16-dind
+  needs:
+    - docker_build_backend
+    - docker_build_frontend
+  script:
+    - echo "登录Harbor仓库..."
+    - echo ${HARBOR_PASSWORD} | docker login ${HARBOR_REGISTRY} -u ${HARBOR_USERNAME} --password-stdin
+    - echo "推送后端镜像到Harbor..."
+    - docker push ${HARBOR_REGISTRY}/${HARBOR_PROJECT}/vue3-springboot-backend:${IMAGE_VERSION}
+    - docker push ${HARBOR_REGISTRY}/${HARBOR_PROJECT}/vue3-springboot-backend:latest
+    - echo "推送前端镜像到Harbor..."
+    - docker push ${HARBOR_REGISTRY}/${HARBOR_PROJECT}/vue3-springboot-frontend:${IMAGE_VERSION}
+    - docker push ${HARBOR_REGISTRY}/${HARBOR_PROJECT}/vue3-springboot-frontend:latest
+  rules:
+    - if: $CI_COMMIT_BRANCH == 'main' || $CI_COMMIT_BRANCH == 'master'
+
+# SonarQube服务部署配置（可选）
+# 注意：实际生产环境中，SonarQube通常单独部署，而不是在CI流水线中部署
+sonarqube_deploy:
+  stage: .pre
+  image: docker:20.10.16
+  services:
+    - docker:20.10.16-dind
+  script:
+    - echo "部署SonarQube服务..."
+    - docker run -d --name sonarqube \
+        -p 9000:9000 \
+        -e SONAR_JDBC_URL=${SONAR_JDBC_URL} \
+        -e SONAR_JDBC_USERNAME=${SONAR_JDBC_USERNAME} \
+        -e SONAR_JDBC_PASSWORD=${SONAR_JDBC_PASSWORD} \
+        sonarqube:latest
+    - echo "等待SonarQube启动..."
+    - sleep 60
+  rules:
+    - if: $DEPLOY_SONARQUBE == 'true'
+  when: manual
+
+# 环境变量配置指南
+# 请在GitLab CI/CD设置中配置以下变量：
+# - SONAR_HOST_URL: SonarQube服务器地址
+# - SONAR_TOKEN: SonarQube访问令牌
+# - HARBOR_USERNAME: Harbor仓库用户名
+# - HARBOR_PASSWORD: Harbor仓库密码
+# - 可选：SONAR_JDBC_URL、SONAR_JDBC_USERNAME、SONAR_JDBC_PASSWORD（用于SonarQube部署）
