@@ -1,7 +1,7 @@
-/root/Vue3-Spring-Boot/src/main/java/com/example/vue3springboot/service/impl/UserServiceImpl.java
-/root/Vue3-Spring-Boot/src/main/java/com/example/vue3springboot/repository/UserRepository.java
-/root/Vue3-Spring-Boot/src/main/java/com/example/vue3springboot/Vue3SpringBootApplication.java
-/root/Vue3-Spring-Boot/src/main/java/com/example/vue3springboot/controller/UserController.java
-/root/Vue3-Spring-Boot/src/main/java/com/example/vue3springboot/config/AppConfig.java
-/root/Vue3-Spring-Boot/src/main/java/com/example/vue3springboot/entity/User.java
-/root/Vue3-Spring-Boot/src/main/java/com/example/vue3springboot/service/UserService.java
+/root/Vue3-Spring-Boot-MySQL-Redis-/src/main/java/com/example/vue3springboot/entity/User.java
+/root/Vue3-Spring-Boot-MySQL-Redis-/src/main/java/com/example/vue3springboot/service/UserService.java
+/root/Vue3-Spring-Boot-MySQL-Redis-/src/main/java/com/example/vue3springboot/config/AppConfig.java
+/root/Vue3-Spring-Boot-MySQL-Redis-/src/main/java/com/example/vue3springboot/service/impl/UserServiceImpl.java
+/root/Vue3-Spring-Boot-MySQL-Redis-/src/main/java/com/example/vue3springboot/Vue3SpringBootApplication.java
+/root/Vue3-Spring-Boot-MySQL-Redis-/src/main/java/com/example/vue3springboot/controller/UserController.java
+/root/Vue3-Spring-Boot-MySQL-Redis-/src/main/java/com/example/vue3springboot/repository/UserRepository.java
