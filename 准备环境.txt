@@ -1,0 +1,14 @@
+
+yum install -y java-21-openjdk java-21-openjdk-devel 
+
+yum install -y maven 
+
+yum install -y epel-release && yum install -y nodejs 
+
+yum install -y epel-release && yum install -y nodejs 
+
+yum install -y mariadb-server redis 
+
+systemctl enable --now mariadb redis && systemctl status mariadb redis | grep Active 
+
+mysql --version && redis-cli --version && mysql -e "CREATE DATABASE IF NOT EXISTS vue3_spring_boot_db; CREATE USER IF NOT EXISTS 'vue3_user'@'localhost' IDENTIFIED BY '123456'; GRANT ALL PRIVILEGES ON vue3_spring_boot_db.* TO 'vue3_user'@'localhost'; FLUSH PRIVILEGES;" 
